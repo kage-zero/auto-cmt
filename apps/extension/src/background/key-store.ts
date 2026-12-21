@@ -85,7 +85,7 @@ async function decryptBlob(blob: EncryptedBlob): Promise<string> {
 /**
  * Saves an API key.
  *
- * @param name     Short identifier, e.g. 'ollama' or 'tavily'.
+ * @param name     Short identifier, e.g. 'nvidia' or 'tavily'.
  * @param value    The plaintext key. Pass '' to clear the stored key.
  * @param remember When true the key is AES-GCM encrypted and persisted in
  *                 chrome.storage.local (survives browser restart).

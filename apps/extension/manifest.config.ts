@@ -7,7 +7,7 @@ export default defineManifest({
   permissions: ['storage', 'unlimitedStorage'],
   host_permissions: [
     'https://cmt3.research.microsoft.com/*',
-    'https://ollama.com/*',
+    'https://integrate.api.nvidia.com/*',
     'https://api.tavily.com/*'
   ],
   background: {

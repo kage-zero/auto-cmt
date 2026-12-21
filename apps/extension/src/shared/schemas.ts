@@ -27,7 +27,7 @@ export const ExtensionSettingsSchema = z.object({
   // [D4] backendBaseUrl removed — no server needed.
   // Old stored values with this field are silently stripped by Zod on parse.
   autoUploadPdf: z.boolean().default(true),
-  modelName: z.string().default('gemma4:31b'),
+  modelName: z.string().default('nvidia/nemotron-3.5-lightning-30b-a3b'),
   rememberApiKey: z.boolean().default(true),
 });
 

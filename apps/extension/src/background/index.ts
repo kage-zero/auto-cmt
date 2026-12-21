@@ -5,9 +5,9 @@
  * communicate via typed chrome.runtime messages and never receive the API key.
  *
  * Message handlers (each returns true to keep async channel open):
- *   DECIDE          → ollamaProvider.decide(payload)
- *   EXTRACT_PDF     → ollamaProvider.extractPdf(payload.pdfBase64)
- *   TEST_CONNECTION → ollamaProvider.testConnection(payload.model)
+ *   DECIDE          → nvidiaProvider.decide(payload)
+ *   EXTRACT_PDF     → nvidiaProvider.extractPdf(payload.pdfBase64)
+ *   TEST_CONNECTION → nvidiaProvider.testConnection(payload.model)
  *
  * Security:
  *   - sender.id is validated against chrome.runtime.id on every message.
@@ -16,7 +16,7 @@
  */
 
 import { DecideRequestSchema } from '@cmt-autofill/contracts';
-import { ollamaProvider } from './ai-provider';
+import { DEFAULT_NVIDIA_MODEL, nvidiaProvider } from './ai-provider';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Lifecycle
@@ -72,7 +72,7 @@ async function handleDecide(payload: unknown) {
   const validated = DecideRequestSchema.parse(payload);
   console.log(`[SW] Payload validated for paper: "${validated.paper.title}"`);
 
-  return ollamaProvider.decide(validated);
+  return nvidiaProvider.decide(validated);
 }
 
 async function handleExtractPdf(payload: any) {
@@ -85,16 +85,16 @@ async function handleExtractPdf(payload: any) {
   }
 
   console.log(`[SW] Received PDF payload (base64 length: ${pdfBase64.length})`);
-  return ollamaProvider.extractPdf(pdfBase64);
+  return nvidiaProvider.extractPdf(pdfBase64);
 }
 
 async function handleTestConnection(payload: any) {
   console.log('\n--------------------------------------------------');
   console.log('[SW] Incoming TEST_CONNECTION message');
 
-  const model: string = payload?.model || 'gemma4:31b';
+  const model: string = payload?.model || DEFAULT_NVIDIA_MODEL;
   console.log(`[SW] Testing connection with model: ${model}`);
 
   // Provider reads key from encrypted storage — never passed through messages
-  return ollamaProvider.testConnection(model);
+  return nvidiaProvider.testConnection(model);
 }

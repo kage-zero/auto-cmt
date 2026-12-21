@@ -1,16 +1,16 @@
 /**
  * ai-provider.ts
  *
- * Port of apps/api/src/providers/ollama/index.ts to the MV3 service worker.
+ * NVIDIA NIM chat inference provider for the MV3 service worker.
  *
- * Deviations from the backend (1:1 behavior preserved in all other respects):
- *  [D1] pdf-parse (Node) → pdf-extractor.ts (pdfjs-dist, browser-native)
- *  [D2] Buffer.from(base64, 'base64') → handled inside pdf-extractor.ts
- *  [D3] process.env.OLLAMA_API_KEY / TAVILY_API_KEY / MODEL_NAME
- *       → chrome.storage reads via key-store.ts / storage module
+ * Uses the OpenAI-compatible Chat Completions endpoint:
+ *   POST https://integrate.api.nvidia.com/v1/chat/completions
  *
- * Prompts, constants, thresholds, JSON parsing, retry logic, tool schema,
- * and all validation rules are identical to the backend.
+ * Configuration:
+ *  - API key is read from encrypted chrome.storage via key-store.ts ('nvidia')
+ *  - Model name is read from chrome.storage.local settings (default:
+ *    'nvidia/nemotron-3.5-lightning-30b-a3b')
+ *  - PDF text extraction runs locally via pdf-extractor.ts (pdfjs-dist)
  */
 
 import { DecideRequest, DecideResponse, ExtractPdfResponse } from '@cmt-autofill/contracts';
@@ -19,8 +19,221 @@ import { loadApiKey } from './key-store';
 import { storage } from '../storage';
 
 // ─────────────────────────────────────────────────────────────────────────────
+// NVIDIA NIM constants
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1';
+export const NVIDIA_ENDPOINT = `${NVIDIA_BASE_URL}/chat/completions`;
+export const DEFAULT_NVIDIA_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+export const NVIDIA_TEMPERATURE = 1.0;
+export const NVIDIA_TOP_P = 0.95;
+export const NVIDIA_MAX_TOKENS = 16384;
+export const NVIDIA_REASONING_EFFORT = 'low';
+export const NVIDIA_REASONING_BUDGET = 0;
+export const NVIDIA_SEED = 0;
+
+const MAX_ITERATIONS = 6;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// OpenAI / NVIDIA chat message & tool-call types
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface NormalizedFunctionCall {
+  name: string;
+  arguments: Record<string, any>;
+}
+
+export interface NormalizedToolCall {
+  id: string;
+  type: string;
+  function: NormalizedFunctionCall;
+}
+
+export interface NormalizedChatMessage {
+  role: string;
+  content: string;
+  tool_calls: NormalizedToolCall[];
+  reasoning_content?: string | null;
+}
+
+export interface ChatResponse {
+  message: NormalizedChatMessage;
+  done_reason: string;
+  finish_reason: string;
+  raw: Record<string, any>;
+}
+
+export interface ChatOptions {
+  temperature?: number;
+  top_p?: number;
+  max_tokens?: number;
+  seed?: number;
+  // Intentionally ignored so Ollama-style num_predict cannot cap max_tokens down.
+  num_predict?: number;
+}
+
+export interface BuildPayloadArgs {
+  messages: Record<string, any>[];
+  model?: string;
+  tools?: Record<string, any>[];
+  format?: string;
+  options?: ChatOptions;
+  stream?: boolean;
+}
+
+function generateToolCallId(): string {
+  const bytes = new Uint8Array(4);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+    return `call_${Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')}`;
+  }
+  return `call_${Math.random().toString(16).substring(2, 10).padEnd(8, '0')}`;
+}
+
+function parseArgumentsObject(args: unknown): Record<string, any> {
+  if (typeof args === 'string') {
+    try {
+      const parsed = JSON.parse(args);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  if (args && typeof args === 'object') {
+    return args as Record<string, any>;
+  }
+  return {};
+}
+
+function serializeArguments(args: unknown): string {
+  if (typeof args === 'string') {
+    return args || '{}';
+  }
+  return JSON.stringify(args ?? {});
+}
+
+/**
+ * Normalizes chat history for OpenAI/NVIDIA Chat Completions:
+ * - Ensures assistant tool_calls carry an id, type: 'function', and JSON-string arguments.
+ * - Attaches matching tool_call_id on role: 'tool' messages when omitted.
+ */
+export function prepareMessages(messages: Record<string, any>[]): Record<string, any>[] {
+  const prepared: Record<string, any>[] = [];
+  const pendingIds: string[] = [];
+
+  for (const msg of messages) {
+    const m: Record<string, any> = { ...msg };
+    const role = m.role;
+
+    if (role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length > 0) {
+      m.tool_calls = m.tool_calls.map((tc: any) => {
+        const tcId: string = tc?.id || generateToolCallId();
+        pendingIds.push(tcId);
+        const fn = tc?.function ?? {};
+        return {
+          id: tcId,
+          type: tc?.type || 'function',
+          function: {
+            name: fn.name || '',
+            arguments: serializeArguments(fn.arguments),
+          },
+        };
+      });
+    } else if (role === 'tool' && !m.tool_call_id) {
+      m.tool_call_id = pendingIds.shift() || generateToolCallId();
+    }
+
+    prepared.push(m);
+  }
+
+  return prepared;
+}
+
+/**
+ * Builds the NVIDIA NIM Chat Completions request payload.
+ * - Ignores num_predict so max_tokens is never capped down below NVIDIA_MAX_TOKENS.
+ * - Omits tools when empty.
+ * - Omits response_format unless format === 'json'.
+ * - Includes reasoning_budget only when > 0.
+ */
+export function buildPayload({
+  messages,
+  model,
+  tools,
+  format,
+  options,
+  stream = false,
+}: BuildPayloadArgs): Record<string, any> {
+  const opts = options ?? {};
+  const payload: Record<string, any> = {
+    model: model || DEFAULT_NVIDIA_MODEL,
+    messages: prepareMessages(messages),
+    temperature: Number(opts.temperature ?? NVIDIA_TEMPERATURE),
+    top_p: Number(opts.top_p ?? NVIDIA_TOP_P),
+    max_tokens: Number(opts.max_tokens ?? NVIDIA_MAX_TOKENS),
+    stream,
+  };
+
+  if (NVIDIA_REASONING_EFFORT) {
+    payload.reasoning_effort = NVIDIA_REASONING_EFFORT;
+  }
+  if (NVIDIA_REASONING_BUDGET > 0) {
+    payload.reasoning_budget = NVIDIA_REASONING_BUDGET;
+  }
+  if (opts.seed !== undefined) {
+    payload.seed = Number(opts.seed);
+  } else if (NVIDIA_SEED !== null && NVIDIA_SEED !== undefined) {
+    payload.seed = NVIDIA_SEED;
+  }
+  if (tools && tools.length > 0) {
+    payload.tools = tools;
+  }
+  if (format === 'json') {
+    payload.response_format = { type: 'json_object' };
+  }
+
+  return payload;
+}
+
+/**
+ * Parses an OpenAI/NVIDIA Chat Completions response into a normalized shape
+ * with parsed tool-call argument objects.
+ */
+export function parseResponse(data: Record<string, any>): ChatResponse {
+  const choice = data?.choices?.[0];
+  if (!choice) {
+    throw new Error('NVIDIA API returned no choices in response.');
+  }
+
+  const msg = choice.message ?? {};
+  const toolCalls: NormalizedToolCall[] = Array.isArray(msg.tool_calls)
+    ? msg.tool_calls.map((tc: any) => ({
+        id: tc?.id || generateToolCallId(),
+        type: tc?.type || 'function',
+        function: {
+          name: tc?.function?.name || '',
+          arguments: parseArgumentsObject(tc?.function?.arguments),
+        },
+      }))
+    : [];
+
+  const finishReason: string = choice.finish_reason || 'stop';
+
+  return {
+    message: {
+      role: msg.role || 'assistant',
+      content: msg.content || '',
+      tool_calls: toolCalls,
+      reasoning_content: msg.reasoning_content ?? null,
+    },
+    done_reason: finishReason,
+    finish_reason: finishReason,
+    raw: data,
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // JSON parsing — strips markdown code fences the model may wrap output in
-// (identical to backend)
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function parseModelJson(raw: string): Record<string, any> {
@@ -37,11 +250,9 @@ export function parseModelJson(raw: string): Record<string, any> {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Tavily web search tool
-// [D3] process.env.TAVILY_API_KEY → loadApiKey('tavily') from chrome.storage
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function tavilySearch(query: string): Promise<string> {
-  // [D3] Read from chrome.storage instead of process.env
   const apiKey = await loadApiKey('tavily');
   if (!apiKey) {
     console.warn('[TAVILY] Tavily API key not configured — skipping web search');
@@ -78,7 +289,7 @@ async function tavilySearch(query: string): Promise<string> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Tool schema — identical to backend
+// Tool schema
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const TOOLS = [
@@ -108,7 +319,7 @@ export const TOOLS = [
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Prompts — identical to backend
+// Prompts
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function buildSystemPrompt(): string {
@@ -179,30 +390,59 @@ Now return a JSON object with an entry for every field ID listed above.`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Provider — identical logic to backend, env vars replaced by storage reads
+// Provider
 // ─────────────────────────────────────────────────────────────────────────────
 
-const OLLAMA_API_URL = 'https://ollama.com/api/chat';
-const MAX_ITERATIONS = 6; // identical to backend
-
-export class OllamaProvider {
-  // [D3] process.env.OLLAMA_API_KEY → chrome.storage read via key-store
+export class NvidiaProvider {
   private async getApiKey(): Promise<string> {
-    return loadApiKey('ollama');
+    return loadApiKey('nvidia');
   }
 
-  // [D3] process.env.MODEL_NAME → chrome.storage.local settings read
   private async getModel(): Promise<string> {
     const settings = await storage.getSettings();
-    return settings.modelName || 'gemma4:31b';
+    return settings.modelName || DEFAULT_NVIDIA_MODEL;
+  }
+
+  async chat(args: BuildPayloadArgs & { apiKey?: string }): Promise<ChatResponse> {
+    const apiKey = args.apiKey ?? (await this.getApiKey());
+    if (!apiKey) {
+      throw new Error('No NVIDIA API key configured. Please set it in Options.');
+    }
+
+    const payload = buildPayload({
+      messages: args.messages,
+      model: args.model,
+      tools: args.tools,
+      format: args.format,
+      options: args.options,
+      stream: args.stream ?? false,
+    });
+
+    const response = await fetch(NVIDIA_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        // Direct browser-to-NVIDIA-NIM call with user's own key held locally in
+        // encrypted storage. The user consents by entering their key in Options.
+        accept: 'application/json',
+        'content-type': 'application/json',
+        authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`NVIDIA API ${response.status}: ${errorText}`);
+    }
+
+    const data = await response.json();
+    return parseResponse(data);
   }
 
   // ── extractPdf ─────────────────────────────────────────────────────────────
-  // [D1][D2] pdf-parse + Buffer → pdfjs-dist + Uint8Array (in pdf-extractor.ts)
   async extractPdf(pdfBase64: string): Promise<ExtractPdfResponse> {
     console.log('\n[AI PROVIDER] Starting extractPdf()');
 
-    // [D1][D2] Browser-native PDF text extraction
     let pdfText = '';
     try {
       pdfText = await extractTextFromPdfBase64(pdfBase64);
@@ -215,7 +455,6 @@ export class OllamaProvider {
     const apiKey = await this.getApiKey();
     const model = await this.getModel();
 
-    // Prompt identical to backend
     const systemPrompt = `You are an expert academic paper metadata extractor.
 Analyze the provided text from the first page of a research paper.
 Extract the paper title, abstract, and all listed authors with their information.
@@ -245,34 +484,23 @@ Rules:
     const userPrompt = `Extract paper details and author list from the following text:\n\n${pdfText.substring(0, 4000)}`;
 
     try {
-      const response = await fetch(OLLAMA_API_URL, {
-        method: 'POST',
-        headers: {
-          // NOTE: Direct browser-to-Ollama-Cloud call with user's own key,
-          // held locally in encrypted storage. The user has consented to this
-          // by entering their key in the extension's options page.
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt },
-          ],
-          stream: false,
-          format: 'json',
-        }),
+      const res = await this.chat({
+        apiKey,
+        model,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        format: 'json',
+        stream: false,
       });
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Ollama API error: ${response.statusText} - ${errorText}`);
-      }
-
-      const data = await response.json();
-      const rawContent: string = data.message?.content ?? '';
+      const rawContent: string = res.message.content;
       console.log('[AI PROVIDER] PDF extraction response received');
+
+      if (!rawContent && res.finish_reason === 'length') {
+        throw new Error('NVIDIA API exhausted max_tokens before returning PDF metadata.');
+      }
 
       const content = parseModelJson(rawContent);
 
@@ -300,9 +528,9 @@ Rules:
     const apiKey = await this.getApiKey();
     const model = await this.getModel();
 
-    // Never log the full key — masked display only (identical to backend)
+    // Never log the full key — masked display only
     const maskedKey = apiKey
-      ? `${apiKey.substring(0, 4)}...${apiKey.substring(apiKey.length - 4)}`
+      ? `${apiKey.substring(0, 6)}...${apiKey.substring(apiKey.length - 4)}`
       : 'NOT_SET';
 
     console.log('\n[AI PROVIDER] Starting decide()');
@@ -312,7 +540,7 @@ Rules:
     console.log(`  Fields:      ${request.fields.length}`);
     console.log(`  Paper:       "${request.paper.title}"`);
 
-    const messages: any[] = [
+    const messages: Record<string, any>[] = [
       { role: 'system', content: buildSystemPrompt() },
       { role: 'user', content: buildUserPrompt(request) },
     ];
@@ -324,38 +552,36 @@ Rules:
         iteration++;
         console.log(`\n[AI PROVIDER] Iteration ${iteration} — sending ${messages.length} messages`);
 
-        const response = await fetch(OLLAMA_API_URL, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${apiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            model,
-            messages,
-            tools: TOOLS,
-            stream: false,
-          }),
+        const res = await this.chat({
+          apiKey,
+          model,
+          messages,
+          tools: TOOLS,
+          stream: false,
         });
 
-        console.log(`[AI PROVIDER] HTTP ${response.status} ${response.statusText}`);
+        const assistantMsg = res.message;
 
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.error(`[AI PROVIDER ERROR] ${response.status}: ${errorText}`);
-          throw new Error(`Ollama API error: ${response.statusText}`);
-        }
-
-        const data = await response.json();
-        const assistantMsg = data.message;
-
-        if (assistantMsg.tool_calls && assistantMsg.tool_calls.length > 0) {
+        if (assistantMsg.tool_calls.length > 0) {
           console.log(`[AI PROVIDER] Model issued ${assistantMsg.tool_calls.length} tool call(s)`);
-          messages.push(assistantMsg);
+
+          // OpenAI/NVIDIA expects assistant tool_calls arguments as JSON strings.
+          messages.push({
+            role: assistantMsg.role,
+            content: assistantMsg.content || '',
+            tool_calls: assistantMsg.tool_calls.map(tc => ({
+              id: tc.id,
+              type: tc.type,
+              function: {
+                name: tc.function.name,
+                arguments: serializeArguments(tc.function.arguments),
+              },
+            })),
+          });
 
           for (const toolCall of assistantMsg.tool_calls) {
-            const fnName = toolCall.function?.name;
-            const args = toolCall.function?.arguments ?? {};
+            const fnName = toolCall.function.name;
+            const args = toolCall.function.arguments;
 
             console.log(`[AI PROVIDER] Tool call: ${fnName}(${JSON.stringify(args)})`);
 
@@ -369,15 +595,20 @@ Rules:
 
             messages.push({
               role: 'tool',
-              content: toolResult,
+              tool_call_id: toolCall.id,
               name: fnName,
+              content: toolResult,
             });
           }
 
           continue;
         }
 
-        const rawContent: string = assistantMsg?.content ?? '';
+        const rawContent: string = assistantMsg.content;
+        if (!rawContent && res.finish_reason === 'length') {
+          throw new Error('NVIDIA API exhausted max_tokens before returning a final answer.');
+        }
+
         console.log(`[AI PROVIDER] Final response (first 300 chars): ${rawContent.substring(0, 300)}`);
 
         const content = parseModelJson(rawContent);
@@ -390,7 +621,7 @@ Rules:
         };
       }
 
-      throw new Error(`Ollama exceeded ${MAX_ITERATIONS} tool-call iterations without a final answer`);
+      throw new Error(`NVIDIA exceeded ${MAX_ITERATIONS} tool-call iterations without a final answer`);
     } catch (err: any) {
       console.error(`[AI PROVIDER FAILED] ${err.message}`);
       throw err;
@@ -398,36 +629,26 @@ Rules:
   }
 
   /**
-   * Tests connectivity with the stored Ollama API key.
+   * Tests connectivity with the stored NVIDIA API key.
    * Used by the TEST_CONNECTION service worker message handler.
    * The key is read from storage here — never passed through messages.
    */
-  async testConnection(model: string): Promise<{ ok: boolean; model: string; latencyMs: number }> {
+  async testConnection(model?: string): Promise<{ ok: boolean; model: string; latencyMs: number }> {
     const apiKey = await this.getApiKey();
-    if (!apiKey) throw new Error('No Ollama API key configured. Please set it in Options.');
+    if (!apiKey) throw new Error('No NVIDIA API key configured. Please set it in Options.');
 
+    const resolvedModel = model || DEFAULT_NVIDIA_MODEL;
     const t0 = Date.now();
-    const response = await fetch(OLLAMA_API_URL, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: 'user', content: 'Reply with only the word "ok"' }],
-        stream: false,
-        options: { num_predict: 4 }, // cap tokens for test call
-      }),
+    await this.chat({
+      apiKey,
+      model: resolvedModel,
+      messages: [{ role: 'user', content: 'Reply with OK' }],
+      options: { max_tokens: 64 },
+      stream: false,
     });
 
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`Ollama API returned ${response.status}: ${errText.substring(0, 200)}`);
-    }
-
-    return { ok: true, model, latencyMs: Date.now() - t0 };
+    return { ok: true, model: resolvedModel, latencyMs: Date.now() - t0 };
   }
 }
 
-export const ollamaProvider = new OllamaProvider();
+export const nvidiaProvider = new NvidiaProvider();

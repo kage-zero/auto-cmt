@@ -47,7 +47,7 @@ export const DecisionSchema = z.object({
   value: z.any(),
   confidence: z.number().min(0).max(1),
   reason: z.string().optional(),
-  engine: z.enum(['ollama', 'jev']).optional(),
+  engine: z.enum(['nvidia', 'jev']).optional(),
   model: z.string().optional(),
   escalated: z.boolean().optional(),
 });

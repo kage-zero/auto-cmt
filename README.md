@@ -13,7 +13,7 @@ All AI logic, PDF parsing, and model requests run directly inside the Chrome Ext
                                               │
 [CMT Page (Content Script)] ──(chrome.runtime)──> [Service Worker]
                                                       ├─ pdfjs-dist (Page 1 PDF parsing)
-                                                      ├─ Ollama Cloud API (https://ollama.com/api/chat)
+                                                      ├─ NVIDIA NIM API (https://integrate.api.nvidia.com/v1/chat/completions)
                                                       └─ Tavily Web Search API (https://api.tavily.com/search)
 ```
 
@@ -21,7 +21,7 @@ All AI logic, PDF parsing, and model requests run directly inside the Chrome Ext
 
 - **📄 Research Paper Library**: Upload paper PDFs to extract title, abstract, and authors automatically using AI.
 - **⚡ Fast CMT Auto-Fill**: Fills paper title, abstract, co-authors, and answers conference-specific additional questions on CMT form.
-- **🔑 Bring Your Own Keys**: Configure your own Ollama Cloud API Key (and optional Tavily API key for web search) in the Options page.
+- **🔑 Bring Your Own Keys**: Configure your own NVIDIA API Key (and optional Tavily API key for web search) in the Options page.
 - **🔒 AES-GCM-256 Encrypted Key Storage**: API keys are encrypted at rest in local browser storage using Web Crypto API. Option to keep keys in session memory only.
 - **📁 Optional Auto PDF Attachment**: Automatically attaches paper PDF file to the CMT submission form during execution.
 
@@ -43,12 +43,12 @@ This compiles the extension into `apps/extension/dist`.
 
 ### 3. Configure API Keys
 1. Click the extension icon and open **Options** (or right-click extension -> Options).
-2. Enter your **Ollama Cloud API Key** (from [ollama.com](https://ollama.com)).
+2. Enter your **NVIDIA API Key** (starts with `nvapi-`, from [build.nvidia.com](https://build.nvidia.com)).
 3. (Optional) Enter your **Tavily API Key** for web search context (from [tavily.com](https://tavily.com)).
 4. Click **Test API Connection** to verify setup.
 
 ## Data & Security Model
 
-- **No Remote Servers**: Requests go directly from your browser to Ollama Cloud and Tavily APIs. No intermediate servers or proxy APIs are used.
-- **Least-Privilege Host Permissions**: Manifest host permissions are restricted exclusively to `https://cmt3.research.microsoft.com/*`, `https://ollama.com/*`, and `https://api.tavily.com/*`.
+- **No Remote Servers**: Requests go directly from your browser to NVIDIA NIM and Tavily APIs. No intermediate servers or proxy APIs are used.
+- **Least-Privilege Host Permissions**: Manifest host permissions are restricted exclusively to `https://cmt3.research.microsoft.com/*`, `https://integrate.api.nvidia.com/*`, and `https://api.tavily.com/*`.
 - **Isolated Credentials**: API keys are held strictly within background context and never passed back to content scripts or rendered DOM pages.
