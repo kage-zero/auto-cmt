@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg"
      width="1200" height="390" viewBox="0 0 1200 390"
      role="img" aria-labelledby="wf-title wf-desc">
-  <title id="wf-title">auto-cmt four-stage submission workflow</title>
-  <desc id="wf-desc">Four sequential steps: 1) Import and review a PDF in the extension library, 2) Deterministically fill title, abstract, co-authors, and PDF attachment, 3) Draft additional CMT questions with NVIDIA NIM and optional Tavily search, and 4) Manually review and click Submit.</desc>
+  <title id="wf-title">auto-cmt four-stage parallel submission workflow</title>
+  <desc id="wf-desc">Four stages: 1) Import Paper PDF plus up to 2 optional supporting docs in Options, 2) Filter All Conferences for india, open tabs concurrently, and fill title, abstract, co-authors, and documents silently, 3) Draft additional CMT questions with NVIDIA NIM and optional Tavily search, and 4) Track PASS/FAIL status and manually review and click Submit.</desc>
 
   <!-- Canvas -->
   <rect width="1200" height="390" rx="22" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/>
@@ -14,7 +14,7 @@
           font-size="16" font-weight="700" letter-spacing="1.2" fill="#6366f1">HOW IT WORKS</text>
     <text x="0" y="42"
           font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-          font-size="38" font-weight="800" letter-spacing="-1" fill="#0f172a">From PDF to ready-to-review form</text>
+          font-size="38" font-weight="800" letter-spacing="-1" fill="#0f172a">From one PDF to parallel CMT submissions</text>
   </g>
 
   <!-- Step 1 -->
@@ -24,10 +24,10 @@
     <rect x="136" y="18" width="90" height="28" rx="14" fill="#eef2ff"/>
     <text x="181" y="37" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#4338ca">OPTIONS</text>
 
-    <text x="22" y="84" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="24" font-weight="800" fill="#0f172a">Import PDF</text>
-    <text x="22" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#475569">Extract page 1</text>
-    <text x="22" y="146" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#475569">metadata in Chrome</text>
-    <text x="22" y="174" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#475569">and edit anytime.</text>
+    <text x="22" y="84" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="24" font-weight="800" fill="#0f172a">Import Docs</text>
+    <text x="22" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#475569">Paper PDF (slot 1)</text>
+    <text x="22" y="146" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#475569">+ 2 supporting docs.</text>
+    <text x="22" y="174" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#475569">Edit anytime.</text>
   </g>
 
   <!-- Arrow 1 -> 2 -->
@@ -37,13 +37,13 @@
   <g id="step-2" transform="translate(334 118)">
     <rect width="248" height="194" rx="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
     <text x="22" y="40" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" font-weight="800" fill="#10b981">02</text>
-    <rect x="128" y="18" width="98" height="28" rx="14" fill="#ecfdf5"/>
-    <text x="177" y="37" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#047857">DIRECT</text>
+    <rect x="116" y="18" width="110" height="28" rx="14" fill="#ecfdf5"/>
+    <text x="171" y="37" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#047857">PARALLEL</text>
 
-    <text x="22" y="84" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="24" font-weight="800" fill="#0f172a">Fill Core Fields</text>
-    <text x="22" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#475569">Title &amp; abstract,</text>
-    <text x="22" y="146" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#475569">missing co-authors,</text>
-    <text x="22" y="174" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#475569">and PDF attachment.</text>
+    <text x="22" y="84" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="24" font-weight="800" fill="#0f172a">Batch &amp; Fill</text>
+    <text x="22" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#475569">Opens tabs at once,</text>
+    <text x="22" y="146" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#475569">fills authors &amp; drops</text>
+    <text x="22" y="174" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#475569">files with no popup.</text>
   </g>
 
   <!-- Arrow 2 -> 3 -->
@@ -73,13 +73,13 @@
     <text x="179" y="37" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#6ee7b7">MANUAL</text>
 
     <text x="22" y="84" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="24" font-weight="800" fill="#f8fafc">Review &amp; Submit</text>
-    <text x="22" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#cbd5e1">Check every value</text>
-    <text x="22" y="146" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#cbd5e1">on the CMT page.</text>
+    <text x="22" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#cbd5e1">Live PASS / FAIL log.</text>
+    <text x="22" y="146" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#cbd5e1">Verify each tab.</text>
     <text x="22" y="174" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" fill="#6ee7b7">You click Submit.</text>
   </g>
 
   <!-- Bottom factual footnote -->
   <text x="52" y="354"
         font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
-        font-size="18" fill="#64748b">Step 03 runs only when the CMT page includes additional questions. If none are found, Execute Fill finishes without an AI call.</text>
+        font-size="18" fill="#64748b">Step 03 runs only when a CMT page has extra questions. Execute also fills a single Submission/Create page directly.</text>
 </svg>
