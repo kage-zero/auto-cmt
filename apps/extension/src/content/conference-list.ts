@@ -55,20 +55,22 @@ function waitForFinder<T>(
 
 /**
  * Finds the "All Conferences" tab button on /Conference/Recent.
+ * Distinguishes it from "My Conferences", which shares the same role and aria-controls.
  */
 export function findAllConferencesTab(doc: Document = document): HTMLButtonElement | null {
-  const exact = doc.querySelector<HTMLButtonElement>(
-    'button[role="tab"][aria-controls="conferenceListFormTable"]'
-  );
-  if (exact) return exact;
-
   const byBind = doc.querySelector<HTMLButtonElement>(
-    'button[data-bind*="allConferencesClick"]'
+    'button[role="tab"][data-bind*="allConferencesClick"], button[data-bind*="allConferencesClick"]'
   );
   if (byBind) return byBind;
 
-  const buttons = Array.from(doc.querySelectorAll<HTMLButtonElement>('button[role="tab"], button.nav-link'));
-  return buttons.find(b => b.textContent?.trim().toLowerCase() === 'all conferences') ?? null;
+  const tabButtons = Array.from(
+    doc.querySelectorAll<HTMLButtonElement>(
+      'button[role="tab"][aria-controls="conferenceListFormTable"], button[role="tab"], button.nav-link'
+    )
+  );
+  return (
+    tabButtons.find(b => /^all conferences\b/i.test(b.textContent?.trim() ?? '')) ?? null
+  );
 }
 
 /**

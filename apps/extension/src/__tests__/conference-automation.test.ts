@@ -17,8 +17,12 @@ import {
 } from '../content/conference-page';
 
 const SAMPLE_ALL_CONFERENCES_HTML = `
-  <button type="button" role="tab" aria-controls="conferenceListFormTable" class="nav-link"
-    data-bind="text: allConferencesTitle, click: allConferencesClick, css: {active: allConferences}, attr: {'aria-selected': allConferences}">All Conferences</button>
+  <div class="nav nav-pills" role="tablist">
+    <button type="button" role="tab" aria-controls="conferenceListFormTable" class="nav-link active"
+      data-bind="text: myConferencesTitle, click: myConferencesClick, css: {active: myConferences}, attr: {'aria-selected': myConferences}" aria-selected="true">My Conferences (50)</button>
+    <button type="button" role="tab" aria-controls="conferenceListFormTable" class="nav-link"
+      data-bind="text: allConferencesTitle, click: allConferencesClick, css: {active: allConferences}, attr: {'aria-selected': allConferences}">All Conferences</button>
+  </div>
   <input type="text" class="p-1 px-2 rounded-3 form-control search-query" placeholder="type to filter…"
     data-bind="value: filterString, valueUpdate: 'afterkeydown'">
   <table id="conferenceListFormTable">
@@ -95,11 +99,12 @@ describe('conference-list helpers', () => {
     document.body.innerHTML = SAMPLE_ALL_CONFERENCES_HTML;
   });
 
-  it('finds the All Conferences tab button and filter input', () => {
+  it('finds the All Conferences tab button (not My Conferences) and filter input', () => {
     const tab = findAllConferencesTab(document);
     const input = findFilterInput(document);
     expect(tab).not.toBeNull();
     expect(tab?.textContent?.trim()).toBe('All Conferences');
+    expect(tab?.getAttribute('data-bind')).toContain('allConferencesClick');
     expect(input).not.toBeNull();
     expect(input?.getAttribute('data-bind')).toContain('filterString');
   });
