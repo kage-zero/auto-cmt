@@ -2,7 +2,14 @@ export type UploadResult = {
   status: 'uploaded' | 'disabled' | 'failed' | 'manual-required';
   method?: 'file-input' | 'drag-drop';
   message?: string;
+  fileName?: string;
 };
+
+export interface BatchUploadSummary {
+  status: 'uploaded' | 'disabled' | 'partial' | 'failed' | 'manual-required';
+  results: UploadResult[];
+  message: string;
+}
 
 /**
  * Creates a DataTransfer instance or a polyfilled container for Node/jsdom environments.
@@ -29,7 +36,7 @@ export function getUploadedFileCount(doc: Document = document): number {
 }
 
 /**
- * Checks if a file with matching name (or extension) is rendered in CMT's uploaded files list.
+ * Checks if a file with matching name is rendered in CMT's uploaded files list.
  */
 export function isFileNameUploaded(fileName: string, doc: Document = document): boolean {
   const links = Array.from(doc.querySelectorAll('ul.inline-list a, ul[data-bind*="foreach: files"] a'));
@@ -38,12 +45,25 @@ export function isFileNameUploaded(fileName: string, doc: Document = document): 
 }
 
 /**
+ * Checks whether CMT is currently showing its "Uploading files..." spinner.
+ */
+function isCmtUploading(doc: Document): boolean {
+  const indicators = Array.from(doc.querySelectorAll<HTMLElement>('div[data-bind*="uploading"], span'));
+  return indicators.some(el => {
+    const text = el.textContent?.trim().toLowerCase() ?? '';
+    if (!text.includes('uploading files')) return false;
+    const style = el.getAttribute('style') ?? '';
+    return !style.includes('display: none');
+  });
+}
+
+/**
  * Polls the DOM until upload success is verified or timeout occurs.
  */
 export function waitForUploadSuccess(
   initialCount: number,
   fileName: string,
-  timeoutMs = 5000,
+  timeoutMs = 15000,
   doc: Document = document
 ): Promise<boolean> {
   return new Promise(resolve => {
@@ -58,7 +78,10 @@ export function waitForUploadSuccess(
         return;
       }
 
-      if (Date.now() - startTime >= timeoutMs) {
+      const elapsed = Date.now() - startTime;
+      // Allow extra time if CMT is actively displaying "Uploading files..."
+      const maxWait = isCmtUploading(doc) ? timeoutMs * 2 : timeoutMs;
+      if (elapsed >= maxWait) {
         clearInterval(interval);
         resolve(false);
       }
@@ -67,14 +90,21 @@ export function waitForUploadSuccess(
 }
 
 /**
- * Helper to safely create synthetic DragEvents without throwing TypeError on read-only dataTransfer getter.
+ * Creates a DragEvent carrying the provided DataTransfer without triggering any OS file picker.
  */
 function createSyntheticDragEvent(type: string, dataTransfer: any): Event {
   let evt: Event;
   try {
-    evt = new DragEvent(type, { bubbles: true, cancelable: true });
+    evt = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer });
+    if ((evt as any).dataTransfer?.files?.length) {
+      return evt;
+    }
   } catch (_e) {
-    evt = new Event(type, { bubbles: true, cancelable: true });
+    try {
+      evt = new DragEvent(type, { bubbles: true, cancelable: true });
+    } catch (_e2) {
+      evt = new Event(type, { bubbles: true, cancelable: true });
+    }
   }
 
   try {
@@ -92,38 +122,20 @@ function createSyntheticDragEvent(type: string, dataTransfer: any): Event {
 }
 
 /**
- * Strategy 1: Upload via CMT's file input (`#submissionFormFile` or dynamic input)
- * Uses DataTransfer to assign input.files and dispatches native 'change' event.
+ * Strategy 1: Upload via CMT's existing hidden file input (`#submissionFormFile`).
+ * NEVER clicks "Upload from Computer" or any button that opens an OS file dialog.
  */
 async function tryFileInputUpload(
   file: File,
   initialCount: number,
   doc: Document,
-  timeoutMs = 5000
+  timeoutMs = 15000
 ): Promise<boolean> {
-  let fileInput = doc.querySelector<HTMLInputElement>(
+  const fileInput = doc.querySelector<HTMLInputElement>(
     '#submissionFormFile, input[type="file"][id*="File"], input[type="file"]'
   );
 
-  // If input not immediately in DOM, click "Upload from Computer" button inside drop box to trigger Knockout input creation
   if (!fileInput) {
-    const uploadBtn = doc.querySelector<HTMLButtonElement>(
-      '#fileDropBox button, button[data-bind*="uploadFile"]'
-    );
-    if (uploadBtn) {
-      console.log('[PDF UPLOADER] File input not immediately in DOM. Triggering "Upload from Computer" button...');
-      try {
-        uploadBtn.click();
-        await new Promise(r => setTimeout(r, 200));
-        fileInput = doc.querySelector<HTMLInputElement>('input[type="file"]');
-      } catch (_e) {
-        // continue to check fallback
-      }
-    }
-  }
-
-  if (!fileInput) {
-    console.warn('[PDF UPLOADER] File input (#submissionFormFile) not found in DOM');
     return false;
   }
 
@@ -143,7 +155,7 @@ async function tryFileInputUpload(
 
     fileInput.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
 
-    console.log('[PDF UPLOADER] Dispatched change event on file input, verifying DOM upload success...');
+    console.log(`[PDF UPLOADER] Dispatched change event on file input for "${file.name}", waiting for CMT...`);
     return await waitForUploadSuccess(initialCount, file.name, timeoutMs, doc);
   } catch (err: any) {
     console.warn(`[PDF UPLOADER] File input strategy error: ${err.message}`);
@@ -152,14 +164,15 @@ async function tryFileInputUpload(
 }
 
 /**
- * Strategy 2: Upload via CMT's Drag & Drop area (`#fileDropBox`)
- * Constructs DataTransfer and dispatches synthetic 'dragenter', 'dragover', and 'drop' events.
+ * Strategy 2: Upload via CMT's Drag & Drop area (`#fileDropBox`).
+ * CMT's modern XHR uploader binds Knockout event:{ dragover, dragleave, drop } directly
+ * on #fileDropBox, so dropping a DataTransfer File uploads silently with no OS popup.
  */
 async function tryDragDropUpload(
   file: File,
   initialCount: number,
   doc: Document,
-  timeoutMs = 5000
+  timeoutMs = 15000
 ): Promise<boolean> {
   const dropBox = doc.querySelector<HTMLElement>('#fileDropBox, .dropTarget');
   if (!dropBox) {
@@ -171,16 +184,11 @@ async function tryDragDropUpload(
     const dataTransfer = createDataTransfer();
     dataTransfer.items.add(file);
 
-    const dragEnterEvent = createSyntheticDragEvent('dragenter', dataTransfer);
-    dropBox.dispatchEvent(dragEnterEvent);
+    dropBox.dispatchEvent(createSyntheticDragEvent('dragenter', dataTransfer));
+    dropBox.dispatchEvent(createSyntheticDragEvent('dragover', dataTransfer));
+    dropBox.dispatchEvent(createSyntheticDragEvent('drop', dataTransfer));
 
-    const dragOverEvent = createSyntheticDragEvent('dragover', dataTransfer);
-    dropBox.dispatchEvent(dragOverEvent);
-
-    const dropEvent = createSyntheticDragEvent('drop', dataTransfer);
-    dropBox.dispatchEvent(dropEvent);
-
-    console.log('[PDF UPLOADER] Dispatched drag & drop events on drop target, verifying DOM upload success...');
+    console.log(`[PDF UPLOADER] Dispatched synthetic drop on #fileDropBox for "${file.name}", waiting for CMT...`);
     return await waitForUploadSuccess(initialCount, file.name, timeoutMs, doc);
   } catch (err: any) {
     console.warn(`[PDF UPLOADER] Drag & drop strategy error: ${err.message}`);
@@ -189,14 +197,13 @@ async function tryDragDropUpload(
 }
 
 /**
- * Main entry point: Attempts to upload PDF directly to CMT form.
- * Tries file-input strategy first, falls back to drag & drop strategy.
- * Returns structured UploadResult indicating status and method used.
+ * Main entry point: Attempts to attach a single File directly to CMT's submission form
+ * without ever clicking a button that opens an OS file dialog.
  */
 export async function uploadPdfToCmt(
   file: File,
   doc: Document = document,
-  timeoutMs = 5000
+  timeoutMs = 15000
 ): Promise<UploadResult> {
   const initialCount = getUploadedFileCount(doc);
 
@@ -204,37 +211,95 @@ export async function uploadPdfToCmt(
     return {
       status: 'uploaded',
       method: 'file-input',
-      message: `PDF file "${file.name}" is already present in submission files.`,
+      fileName: file.name,
+      message: `File "${file.name}" is already present in submission files.`,
     };
   }
 
-  console.log(`[PDF UPLOADER] Starting upload pipeline for file: "${file.name}" (size: ${file.size} bytes)`);
+  console.log(`[PDF UPLOADER] Starting silent upload for "${file.name}" (${file.size} bytes)`);
 
-  const fileInputSuccess = await tryFileInputUpload(file, initialCount, doc, timeoutMs);
-  if (fileInputSuccess) {
-    console.log('[PDF UPLOADER] Upload SUCCESS via file input');
-    return {
-      status: 'uploaded',
-      method: 'file-input',
-      message: `PDF "${file.name}" attached successfully via file input.`,
-    };
+  // Prefer #fileDropBox (CMT's modern XHR uploader) when no <input type="file"> exists in DOM.
+  const hasFileInput = Boolean(
+    doc.querySelector('#submissionFormFile, input[type="file"][id*="File"], input[type="file"]')
+  );
+
+  if (hasFileInput) {
+    const fileInputSuccess = await tryFileInputUpload(file, initialCount, doc, timeoutMs);
+    if (fileInputSuccess) {
+      console.log(`[PDF UPLOADER] Upload SUCCESS via file input: "${file.name}"`);
+      return {
+        status: 'uploaded',
+        method: 'file-input',
+        fileName: file.name,
+        message: `File "${file.name}" attached successfully via file input.`,
+      };
+    }
+    console.warn('[PDF UPLOADER] File input strategy failed or timed out. Trying #fileDropBox drop...');
   }
-
-  console.warn('[PDF UPLOADER] File input strategy failed or timed out. Trying Drag & Drop fallback...');
 
   const dragDropSuccess = await tryDragDropUpload(file, initialCount, doc, timeoutMs);
   if (dragDropSuccess) {
-    console.log('[PDF UPLOADER] Upload SUCCESS via Drag & Drop');
+    console.log(`[PDF UPLOADER] Upload SUCCESS via Drag & Drop: "${file.name}"`);
     return {
       status: 'uploaded',
       method: 'drag-drop',
-      message: `PDF "${file.name}" attached successfully via Drag & Drop.`,
+      fileName: file.name,
+      message: `File "${file.name}" attached successfully via Drag & Drop.`,
     };
   }
 
-  console.error('[PDF UPLOADER] Both file input and drag-drop upload strategies failed.');
+  console.error(`[PDF UPLOADER] Could not attach "${file.name}" automatically.`);
   return {
     status: 'failed',
+    fileName: file.name,
     message: 'PDF could not be attached automatically. Please upload it manually.',
+  };
+}
+
+/**
+ * Sequentially attaches up to 3 documents (Paper PDF + optional supporting docs)
+ * to the CMT submission form, waiting for each file before sending the next.
+ */
+export async function uploadDocumentsToCmt(
+  files: File[],
+  doc: Document = document,
+  timeoutMs = 15000
+): Promise<BatchUploadSummary> {
+  if (files.length === 0) {
+    return {
+      status: 'manual-required',
+      results: [],
+      message: 'No stored documents found. Please upload files manually.',
+    };
+  }
+
+  const results: UploadResult[] = [];
+  for (const file of files) {
+    const result = await uploadPdfToCmt(file, doc, timeoutMs);
+    results.push(result);
+    if (result.status !== 'uploaded') {
+      console.warn(`[PDF UPLOADER] Stopping further checks or continuing after failed file: "${file.name}"`);
+    }
+  }
+
+  const uploadedCount = results.filter(r => r.status === 'uploaded').length;
+  if (uploadedCount === results.length) {
+    return {
+      status: 'uploaded',
+      results,
+      message: `Attached ${uploadedCount}/${results.length} file(s) automatically.`,
+    };
+  }
+  if (uploadedCount > 0) {
+    return {
+      status: 'partial',
+      results,
+      message: `Attached ${uploadedCount}/${results.length} file(s). Please upload remaining file(s) manually.`,
+    };
+  }
+  return {
+    status: 'failed',
+    results,
+    message: 'Files could not be attached automatically. Please upload them manually.',
   };
 }

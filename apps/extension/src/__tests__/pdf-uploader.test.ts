@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   uploadPdfToCmt,
+  uploadDocumentsToCmt,
   getUploadedFileCount,
   isFileNameUploaded,
 } from '../content/pdf-uploader';
@@ -102,5 +103,59 @@ describe('PDF Uploader Module', () => {
 
     expect(result.status).toBe('failed');
     expect(result.message).toBe('PDF could not be attached automatically. Please upload it manually.');
+  });
+
+  it('7. Never clicks "Upload from Computer" button on real CMT #fileDropBox DOM', async () => {
+    doc.body.innerHTML += `
+      <div class="dropTarget" dropzone="copy" id="fileDropBox">
+        Drop files here
+        <button id="uploadBtn" type="button">Upload from Computer</button>
+      </div>
+    `;
+    const uploadBtn = doc.getElementById('uploadBtn')!;
+    const clickSpy = vi.spyOn(uploadBtn, 'click');
+    const dropBox = doc.getElementById('fileDropBox')!;
+
+    dropBox.addEventListener('drop', () => {
+      const ul = doc.querySelector('ul.inline-list')!;
+      ul.innerHTML = '<li><a href="#">silent_paper.pdf</a></li>';
+    });
+
+    const file = new File([new Blob(['pdf bytes'])], 'silent_paper.pdf', { type: 'application/pdf' });
+    const result = await uploadPdfToCmt(file, doc, 500);
+
+    expect(clickSpy).not.toHaveBeenCalled();
+    expect(result.status).toBe('uploaded');
+    expect(result.method).toBe('drag-drop');
+  });
+
+  it('8. Sequentially uploads Paper PDF and up to 2 supporting documents', async () => {
+    doc.body.innerHTML += `<div class="dropTarget" dropzone="copy" id="fileDropBox"></div>`;
+    const dropBox = doc.getElementById('fileDropBox')!;
+    const ul = doc.querySelector('ul.inline-list')!;
+
+    dropBox.addEventListener('drop', (evt: Event) => {
+      const dt = (evt as any).dataTransfer;
+      const droppedFile = dt?.files?.[0];
+      if (!droppedFile) return;
+      const li = doc.createElement('li');
+      li.innerHTML = `<a href="#">${droppedFile.name}</a>`;
+      ul.appendChild(li);
+    });
+
+    const files = [
+      new File([new Blob(['paper'])], 'paper.pdf', { type: 'application/pdf' }),
+      new File([new Blob(['sim'])], 'similarity_report.pdf', { type: 'application/pdf' }),
+      new File([new Blob(['ai'])], 'ai_score.pdf', { type: 'application/pdf' }),
+    ];
+
+    const summary = await uploadDocumentsToCmt(files, doc, 500);
+
+    expect(summary.status).toBe('uploaded');
+    expect(summary.results).toHaveLength(3);
+    expect(getUploadedFileCount(doc)).toBe(3);
+    expect(isFileNameUploaded('paper.pdf', doc)).toBe(true);
+    expect(isFileNameUploaded('similarity_report.pdf', doc)).toBe(true);
+    expect(isFileNameUploaded('ai_score.pdf', doc)).toBe(true);
   });
 });
