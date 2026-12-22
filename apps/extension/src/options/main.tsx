@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom/client';
-import { storage } from '../storage';
-import { Author, Paper, ExtensionSettings } from '../shared/schemas';
+import { storage, SupportingDocSlot } from '../storage';
+import { Author, Paper, ExtensionSettings, SupportingDocMeta } from '../shared/schemas';
 import { saveApiKey, loadApiKey, isApiKeySet } from '../background/key-store';
 
 // --- Design Tokens ---
@@ -141,8 +141,12 @@ const Options = () => {
   const [isTestingConn, setIsTestingConn] = useState(false);
   const [connStatus, setConnStatus] = useState<string | null>(null);
 
-  // PDF Extraction State
+  // PDF Extraction & 3-Document Upload State
   const [isExtracting, setIsExtracting] = useState(false);
+  const [pendingPaperFileName, setPendingPaperFileName] = useState<string>('');
+  const [pendingSupportingDocs, setPendingSupportingDocs] = useState<
+    Partial<Record<SupportingDocSlot, { base64: string; fileName: string; mimeType: string; size: number }>>
+  >({});
   const [extractedData, setExtractedData] = useState<{
     title: string;
     abstract: string;
@@ -158,6 +162,8 @@ const Options = () => {
     keywordsText: string;
     authors: Author[];
     primaryAuthorIndex: number;
+    paperFileName: string;
+    supportingDocs: SupportingDocMeta[];
   } | null>(null);
 
   const [notification, setNotification] = useState<string | null>(null);
@@ -186,15 +192,98 @@ const Options = () => {
     setTimeout(() => setNotification(null), 4000);
   };
 
+  const readFileAsBase64 = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result as string;
+        resolve(dataUrl.split(',')[1] || '');
+      };
+      reader.onerror = () => reject(new Error('Failed to read file.'));
+      reader.readAsDataURL(file);
+    });
+
+  const handlePendingSupportingDoc = async (
+    slot: SupportingDocSlot,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const base64 = await readFileAsBase64(file);
+    setPendingSupportingDocs(prev => ({
+      ...prev,
+      [slot]: {
+        base64,
+        fileName: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        size: file.size,
+      },
+    }));
+    showToast(`✓ Added Supporting Document ${slot}: ${file.name}`);
+    e.target.value = '';
+  };
+
+  const handleReplacePaperPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!editingPaper) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      alert('Slot 1 is for the PAPER PDF only (.pdf).');
+      return;
+    }
+    const base64 = await readFileAsBase64(file);
+    await storage.savePdfBase64(editingPaper.id, base64, file.name, 'application/pdf', file.size);
+    setEditingPaper({ ...editingPaper, paperFileName: file.name });
+    showToast(`✓ Updated Paper PDF: ${file.name}`);
+    e.target.value = '';
+  };
+
+  const handleEditSupportingDoc = async (
+    slot: SupportingDocSlot,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    if (!editingPaper) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const base64 = await readFileAsBase64(file);
+    const mimeType = file.type || 'application/octet-stream';
+    await storage.saveSupportingDocBase64(
+      editingPaper.id,
+      slot,
+      base64,
+      file.name,
+      mimeType,
+      file.size
+    );
+    const filtered = editingPaper.supportingDocs.filter(d => d.slot !== slot);
+    const updatedDocs = [...filtered, { slot, fileName: file.name, mimeType, size: file.size }].sort(
+      (a, b) => a.slot - b.slot
+    );
+    setEditingPaper({ ...editingPaper, supportingDocs: updatedDocs });
+    showToast(`✓ Saved Supporting Document ${slot}: ${file.name}`);
+    e.target.value = '';
+  };
+
+  const handleRemoveEditSupportingDoc = async (slot: SupportingDocSlot) => {
+    if (!editingPaper) return;
+    await storage.deleteSupportingDocBase64(editingPaper.id, slot);
+    setEditingPaper({
+      ...editingPaper,
+      supportingDocs: editingPaper.supportingDocs.filter(d => d.slot !== slot),
+    });
+    showToast(`Removed Supporting Document ${slot}`);
+  };
+
   const handlePdfUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.type !== 'application/pdf') {
-      alert('Please upload a valid PDF file (.pdf)');
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      alert('Please upload a valid PAPER PDF file (.pdf) in the first slot.');
       return;
     }
 
     setIsExtracting(true);
+    setPendingPaperFileName(file.name);
     setNotification('Extracting paper metadata...');
 
     const reader = new FileReader();
@@ -202,7 +291,9 @@ const Options = () => {
       const dataUrl = reader.result as string;
       const base64 = dataUrl.split(',')[1];
 
-      storage.savePdfBase64('temp_pending_pdf', base64, file.name).catch(() => {});
+      storage
+        .savePdfBase64('temp_pending_pdf', base64, file.name, 'application/pdf', file.size)
+        .catch(() => {});
 
       chrome.runtime.sendMessage(
         { type: 'EXTRACT_PDF', payload: { pdfBase64: base64 } },
@@ -230,7 +321,7 @@ const Options = () => {
             })),
             primaryAuthorIndex: 0,
           });
-          showToast('✓ PDF processed! Review the details.');
+          showToast('✓ PAPER PDF processed! Review details & attach optional supporting docs.');
         }
       );
     };
@@ -246,7 +337,30 @@ const Options = () => {
     const newPaperId = 'paper_' + Date.now();
     const pendingPdf = await storage.getPdfBase64('temp_pending_pdf').catch(() => null);
     if (pendingPdf) {
-      await storage.savePdfBase64(newPaperId, pendingPdf.base64, pendingPdf.fileName).catch(() => {});
+      await storage
+        .savePdfBase64(
+          newPaperId,
+          pendingPdf.base64,
+          pendingPdf.fileName,
+          pendingPdf.mimeType || 'application/pdf',
+          pendingPdf.size || 0
+        )
+        .catch(() => {});
+    }
+
+    const supportingDocsMeta: SupportingDocMeta[] = [];
+    for (const slot of [1, 2] as SupportingDocSlot[]) {
+      const doc = pendingSupportingDocs[slot];
+      if (!doc) continue;
+      await storage
+        .saveSupportingDocBase64(newPaperId, slot, doc.base64, doc.fileName, doc.mimeType, doc.size)
+        .catch(() => {});
+      supportingDocsMeta.push({
+        slot,
+        fileName: doc.fileName,
+        mimeType: doc.mimeType,
+        size: doc.size,
+      });
     }
 
     const primaryAuthor = extractedData.authors[extractedData.primaryAuthorIndex] || extractedData.authors[0];
@@ -257,7 +371,9 @@ const Options = () => {
       keywords: [],
       fullText: '',
       authors: extractedData.authors,
-      primaryContactId: primaryAuthor.email,
+      primaryContactId: primaryAuthor?.email || '',
+      paperFileName: pendingPdf?.fileName || pendingPaperFileName || undefined,
+      supportingDocs: supportingDocsMeta,
       createdAt: Date.now(),
     };
 
@@ -266,8 +382,10 @@ const Options = () => {
     setSelectedPaperId(newPaperId);
     await storage.savePapers(updatedPapers);
     await storage.setSelectedPaperId(newPaperId);
-    showToast(`✓ Saved "${newPaper.title}"`);
+    showToast(`✓ Saved "${newPaper.title}" (${1 + supportingDocsMeta.length} doc${supportingDocsMeta.length > 0 ? 's' : ''})`);
     setExtractedData(null);
+    setPendingPaperFileName('');
+    setPendingSupportingDocs({});
   };
 
   const selectActivePaper = async (paperId: string) => {
@@ -285,6 +403,8 @@ const Options = () => {
       keywordsText: (paper.keywords || []).join(', '),
       authors: paper.authors.map(a => ({ ...a })),
       primaryAuthorIndex: primaryIdx >= 0 ? primaryIdx : 0,
+      paperFileName: paper.paperFileName || '',
+      supportingDocs: (paper.supportingDocs || []).map(d => ({ ...d })),
     });
   };
 
@@ -314,6 +434,8 @@ const Options = () => {
             abstract: editingPaper.abstract,
             keywords,
             authors: editingPaper.authors.map(a => ({ ...a })),
+            paperFileName: editingPaper.paperFileName || p.paperFileName,
+            supportingDocs: editingPaper.supportingDocs.map(d => ({ ...d })),
             primaryContactId: primaryAuthor?.email || '',
           }
         : p
@@ -456,32 +578,132 @@ const Options = () => {
         {activeTab === 'library' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
 
-            {/* Upload Section */}
-            <Card style={{ borderStyle: 'dashed', textAlign: 'center', borderWidth: '2px', borderColor: THEME.colors.accent }}>
-              <h2 style={{ fontSize: '1.1rem', fontWeight: '700', margin: '0 0 0.5rem 0' }}>Import Research Paper</h2>
-              <p style={{ fontSize: '0.875rem', color: THEME.colors.textSecondary, marginBottom: '1.5rem' }}>
-                Upload a PDF to automatically extract title, abstract, and authors.
+            {/* Upload Section — Max 3 Documents */}
+            <Card style={{ borderStyle: 'dashed', borderWidth: '2px', borderColor: THEME.colors.accent }}>
+              <h2 style={{ fontSize: '1.1rem', fontWeight: '700', margin: '0 0 0.35rem 0' }}>
+                Import Research Paper (Max 3 Documents)
+              </h2>
+              <p style={{ fontSize: '0.85rem', color: THEME.colors.textSecondary, margin: '0 0 1.25rem 0' }}>
+                Upload your actual <strong>PAPER PDF</strong> in Slot 1, and optionally add up to 2 <strong>supporting documents</strong> (e.g. similarity score report, AI score report, or any related document).
               </p>
-              <input
-                type="file"
-                accept=".pdf"
-                onChange={handlePdfUpload}
-                disabled={isExtracting}
-                id="pdf-upload"
-                style={{ display: 'none' }}
-              />
-              <label htmlFor="pdf-upload" style={{
-                display: 'inline-block',
-                padding: '0.75rem 1.5rem',
-                backgroundColor: isExtracting ? THEME.colors.muted : THEME.colors.accent,
-                color: '#fff',
-                borderRadius: THEME.radius.md,
-                fontWeight: '600',
-                cursor: isExtracting ? 'not-allowed' : 'pointer',
-                transition: 'all 0.2s ease'
-              }}>
-                {isExtracting ? '⏳ Extracting...' : '📁 Select PDF'}
-              </label>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                {/* Slot 1: PAPER PDF only */}
+                <div style={{
+                  padding: '1rem',
+                  borderRadius: THEME.radius.md,
+                  backgroundColor: '#eef2ff',
+                  border: `1px solid ${THEME.colors.accent}`,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '1rem',
+                  flexWrap: 'wrap',
+                }}>
+                  <div style={{ textAlign: 'left', flex: 1 }}>
+                    <div style={{ fontSize: '0.9rem', fontWeight: '700', color: THEME.colors.textPrimary }}>
+                      1. PAPER PDF * <Badge variant="accent">Paper only</Badge>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: THEME.colors.textSecondary, marginTop: '0.2rem' }}>
+                      Upload ONLY your main research PAPER PDF here. Used to extract title, abstract, and authors.
+                    </div>
+                    {pendingPaperFileName && (
+                      <div style={{ fontSize: '0.78rem', fontWeight: '600', color: THEME.colors.success, marginTop: '0.25rem' }}>
+                        ✓ Selected: {pendingPaperFileName}
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <input
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      onChange={handlePdfUpload}
+                      disabled={isExtracting}
+                      id="pdf-upload"
+                      style={{ display: 'none' }}
+                    />
+                    <label htmlFor="pdf-upload" style={{
+                      display: 'inline-block',
+                      padding: '0.6rem 1.1rem',
+                      backgroundColor: isExtracting ? THEME.colors.muted : THEME.colors.accent,
+                      color: isExtracting ? THEME.colors.textSecondary : '#fff',
+                      borderRadius: THEME.radius.md,
+                      fontWeight: '600',
+                      fontSize: '0.82rem',
+                      cursor: isExtracting ? 'not-allowed' : 'pointer',
+                    }}>
+                      {isExtracting ? '⏳ Extracting...' : '📄 Select PAPER PDF'}
+                    </label>
+                  </div>
+                </div>
+
+                {/* Slots 2 & 3: Supporting Documents */}
+                {([1, 2] as SupportingDocSlot[]).map(slot => {
+                  const doc = pendingSupportingDocs[slot];
+                  return (
+                    <div key={slot} style={{
+                      padding: '0.9rem 1rem',
+                      borderRadius: THEME.radius.md,
+                      backgroundColor: THEME.colors.muted,
+                      border: `1px solid ${THEME.colors.border}`,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '1rem',
+                      flexWrap: 'wrap',
+                    }}>
+                      <div style={{ textAlign: 'left', flex: 1 }}>
+                        <div style={{ fontSize: '0.88rem', fontWeight: '700', color: THEME.colors.textPrimary }}>
+                          {slot + 1}. Supporting Document {slot} <Badge>Optional</Badge>
+                        </div>
+                        <div style={{ fontSize: '0.76rem', color: THEME.colors.textSecondary, marginTop: '0.2rem' }}>
+                          Supporting document for the actual PAPER (e.g., similarity score report, AI score report, or any related file).
+                        </div>
+                        {doc && (
+                          <div style={{ fontSize: '0.78rem', fontWeight: '600', color: THEME.colors.success, marginTop: '0.25rem' }}>
+                            ✓ Attached: {doc.fileName}
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                        <input
+                          type="file"
+                          accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+                          onChange={e => handlePendingSupportingDoc(slot, e)}
+                          id={`supporting-doc-${slot}`}
+                          style={{ display: 'none' }}
+                        />
+                        <label htmlFor={`supporting-doc-${slot}`} style={{
+                          display: 'inline-block',
+                          padding: '0.5rem 0.9rem',
+                          backgroundColor: '#fff',
+                          color: THEME.colors.textPrimary,
+                          border: `1px solid ${THEME.colors.border}`,
+                          borderRadius: THEME.radius.md,
+                          fontWeight: '600',
+                          fontSize: '0.78rem',
+                          cursor: 'pointer',
+                        }}>
+                          {doc ? 'Replace' : '📎 Add File'}
+                        </label>
+                        {doc && (
+                          <Button
+                            onClick={() => setPendingSupportingDocs(prev => {
+                              const next = { ...prev };
+                              delete next[slot];
+                              return next;
+                            })}
+                            variant="ghost"
+                            style={{ fontSize: '0.75rem', color: THEME.colors.error, padding: '0.35rem 0.5rem' }}
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </Card>
 
             {/* Extraction Review */}
@@ -762,6 +984,106 @@ const Options = () => {
                               </div>
                             </div>
 
+                            {/* Documents Section (Edit) */}
+                            <div style={{ marginTop: '0.5rem' }}>
+                              <h4 style={{ fontSize: '0.9rem', fontWeight: '600', margin: '0 0 0.6rem 0' }}>
+                                Documents (Max 3)
+                              </h4>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                <div style={{
+                                  padding: '0.65rem 0.85rem',
+                                  borderRadius: THEME.radius.md,
+                                  backgroundColor: '#eef2ff',
+                                  border: `1px solid ${THEME.colors.border}`,
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  gap: '0.5rem',
+                                }}>
+                                  <div style={{ fontSize: '0.8rem' }}>
+                                    <strong>1. PAPER PDF:</strong>{' '}
+                                    {editingPaper.paperFileName || 'Not set'}
+                                  </div>
+                                  <div>
+                                    <input
+                                      type="file"
+                                      accept=".pdf,application/pdf"
+                                      id={`edit-paper-pdf-${editingPaper.id}`}
+                                      onChange={handleReplacePaperPdf}
+                                      style={{ display: 'none' }}
+                                    />
+                                    <label
+                                      htmlFor={`edit-paper-pdf-${editingPaper.id}`}
+                                      style={{
+                                        padding: '0.3rem 0.65rem',
+                                        fontSize: '0.74rem',
+                                        fontWeight: '600',
+                                        borderRadius: THEME.radius.sm,
+                                        backgroundColor: '#fff',
+                                        border: `1px solid ${THEME.colors.border}`,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      Replace PDF
+                                    </label>
+                                  </div>
+                                </div>
+
+                                {([1, 2] as SupportingDocSlot[]).map(slot => {
+                                  const existing = editingPaper.supportingDocs.find(d => d.slot === slot);
+                                  return (
+                                    <div key={slot} style={{
+                                      padding: '0.65rem 0.85rem',
+                                      borderRadius: THEME.radius.md,
+                                      backgroundColor: THEME.colors.muted,
+                                      border: `1px solid ${THEME.colors.border}`,
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      gap: '0.5rem',
+                                    }}>
+                                      <div style={{ fontSize: '0.8rem' }}>
+                                        <strong>{slot + 1}. Supporting Doc {slot}:</strong>{' '}
+                                        {existing ? existing.fileName : 'None (e.g., similarity / AI score report)'}
+                                      </div>
+                                      <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                                        <input
+                                          type="file"
+                                          accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+                                          id={`edit-sup-${editingPaper.id}-${slot}`}
+                                          onChange={e => handleEditSupportingDoc(slot, e)}
+                                          style={{ display: 'none' }}
+                                        />
+                                        <label
+                                          htmlFor={`edit-sup-${editingPaper.id}-${slot}`}
+                                          style={{
+                                            padding: '0.3rem 0.65rem',
+                                            fontSize: '0.74rem',
+                                            fontWeight: '600',
+                                            borderRadius: THEME.radius.sm,
+                                            backgroundColor: '#fff',
+                                            border: `1px solid ${THEME.colors.border}`,
+                                            cursor: 'pointer',
+                                          }}
+                                        >
+                                          {existing ? 'Replace' : 'Add'}
+                                        </label>
+                                        {existing && (
+                                          <Button
+                                            onClick={() => handleRemoveEditSupportingDoc(slot)}
+                                            variant="ghost"
+                                            style={{ fontSize: '0.72rem', color: THEME.colors.error, padding: '0.2rem 0.45rem' }}
+                                          >
+                                            Remove
+                                          </Button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
                             <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.75rem', justifyContent: 'flex-end' }}>
                               <Button onClick={cancelEditingPaper} variant="secondary">
                                 Cancel
@@ -787,6 +1109,10 @@ const Options = () => {
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
                             <h3 style={{ fontSize: '1rem', fontWeight: '700', margin: 0 }}>{p.title}</h3>
                             {selectedPaperId === p.id && <Badge variant="success">Active</Badge>}
+                            {(() => {
+                              const count = 1 + (p.supportingDocs?.length || 0);
+                              return <Badge>{count === 1 ? '1 PDF' : `${count} docs`}</Badge>;
+                            })()}
                           </div>
                           <p style={{ fontSize: '0.8rem', color: THEME.colors.textSecondary, margin: 0, display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                             {p.abstract}

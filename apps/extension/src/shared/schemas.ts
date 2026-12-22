@@ -10,6 +10,15 @@ export const AuthorSchema = z.object({
 
 export type Author = z.infer<typeof AuthorSchema>;
 
+export const SupportingDocMetaSchema = z.object({
+  slot: z.union([z.literal(1), z.literal(2)]),
+  fileName: z.string(),
+  mimeType: z.string().default('application/octet-stream'),
+  size: z.number().default(0),
+});
+
+export type SupportingDocMeta = z.infer<typeof SupportingDocMetaSchema>;
+
 export const PaperSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -18,6 +27,8 @@ export const PaperSchema = z.object({
   fullText: z.string().default(''),
   authors: z.array(AuthorSchema).default([]),
   primaryContactId: z.string().default(''),
+  paperFileName: z.string().optional(),
+  supportingDocs: z.array(SupportingDocMetaSchema).max(2).optional(),
   createdAt: z.number().default(() => Date.now()),
 });
 

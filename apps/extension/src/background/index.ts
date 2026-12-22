@@ -17,6 +17,13 @@
 
 import { DecideRequestSchema } from '@cmt-autofill/contracts';
 import { DEFAULT_NVIDIA_MODEL, nvidiaProvider } from './ai-provider';
+import {
+  clearBatchState,
+  getBatchState,
+  requestStopBatch,
+  startBatchAutomation,
+} from './batch-runner';
+import { MAX_CONFERENCES_TR } from '../shared/config';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Lifecycle
@@ -54,6 +61,40 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'TEST_CONNECTION') {
     handleTestConnection(message.payload)
+      .then(data => sendResponse({ status: 'success', data }))
+      .catch(err => sendResponse({ status: 'error', error: err.message }));
+    return true;
+  }
+
+  if (message.type === 'START_BATCH_AUTOMATION') {
+    const tabId: number | undefined = message.payload?.tabId;
+    const maxRows: number = message.payload?.maxRows ?? MAX_CONFERENCES_TR;
+    if (!tabId) {
+      sendResponse({ status: 'error', error: 'tabId is required to start automation.' });
+      return false;
+    }
+    startBatchAutomation(tabId, maxRows)
+      .then(data => sendResponse({ status: 'success', data }))
+      .catch(err => sendResponse({ status: 'error', error: err.message }));
+    return true;
+  }
+
+  if (message.type === 'STOP_BATCH_AUTOMATION') {
+    requestStopBatch()
+      .then(data => sendResponse({ status: 'success', data }))
+      .catch(err => sendResponse({ status: 'error', error: err.message }));
+    return true;
+  }
+
+  if (message.type === 'GET_BATCH_STATUS') {
+    getBatchState()
+      .then(data => sendResponse({ status: 'success', data }))
+      .catch(err => sendResponse({ status: 'error', error: err.message }));
+    return true;
+  }
+
+  if (message.type === 'CLEAR_BATCH_STATUS') {
+    clearBatchState()
       .then(data => sendResponse({ status: 'success', data }))
       .catch(err => sendResponse({ status: 'error', error: err.message }));
     return true;
