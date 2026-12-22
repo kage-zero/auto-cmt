@@ -232,12 +232,13 @@ async function sendTabMessageWithRetry<T = any>(
 
 async function processSingleConference(
   entry: ConferenceEntry,
+  shouldStop: () => Promise<boolean>,
   onTabCreated: (tabId: number) => Promise<void>
 ): Promise<ConferenceRunResult> {
   let tab: chrome.tabs.Tab;
   try {
-    // Keep newly opened tab active so Chrome does not throttle Knockout timers.
-    tab = await chrome.tabs.create({ url: entry.url, active: true });
+    // Open all conference tabs concurrently without stealing focus back and forth.
+    tab = await chrome.tabs.create({ url: entry.url, active: false });
   } catch (err: any) {
     return {
       name: entry.name,
@@ -261,6 +262,9 @@ async function processSingleConference(
 
   try {
     await waitForTabComplete(tabId, 25000);
+    if (await shouldStop()) {
+      return { name: entry.name, url: entry.url, tabId, status: 'skipped', reason: 'Stopped by user.' };
+    }
 
     const openRes = await sendTabMessageWithRetry<{
       status: 'success' | 'error';
@@ -280,6 +284,9 @@ async function processSingleConference(
 
     const createUrl = openRes.data.createUrl;
     await waitForCreateSubmissionNavigation(tabId, createUrl, 25000);
+    if (await shouldStop()) {
+      return { name: entry.name, url: entry.url, createUrl, tabId, status: 'skipped', reason: 'Stopped by user.' };
+    }
 
     const fillRes = await sendTabMessageWithRetry<{
       status: 'success' | 'error';
@@ -332,7 +339,24 @@ async function runBatchLoop(recentTabId: number, maxRows: number): Promise<void>
     finishedAt: null,
     stopRequested: false,
   };
-  await saveBatchState(state);
+
+  // Serialize state writes so concurrent tab completions never overwrite each other.
+  let writeChain: Promise<void> = Promise.resolve();
+  const persist = () => {
+    const snapshot: BatchAutomationState = {
+      ...state,
+      results: state.results.map(r => ({ ...r })),
+    };
+    writeChain = writeChain.then(() => saveBatchState(snapshot)).catch(() => {});
+    return writeChain;
+  };
+
+  const shouldStop = async () => {
+    const latest = await getBatchState();
+    return isStopRequested(latest);
+  };
+
+  await persist();
 
   try {
     const collectRes = await sendTabMessageWithRetry<{
@@ -369,54 +393,56 @@ async function runBatchLoop(recentTabId: number, maxRows: number): Promise<void>
       state.currentConference = '';
       state.finishedAt = Date.now();
       state.error = 'No matching conferences found in #conferenceListFormTable.';
-      await saveBatchState(state);
+      await persist();
       return;
     }
 
     state.status = 'running';
-    await saveBatchState(state);
-
+    state.currentConference = `Running ${conferences.length} tab(s) in parallel...`;
     for (let i = 0; i < conferences.length; i++) {
-      const latest = await getBatchState();
-      if (isStopRequested(latest)) {
-        state.status = 'stopped';
-        state.stopRequested = true;
-        state.currentConference = '';
-        state.finishedAt = Date.now();
-        await saveBatchState(state);
-        return;
-      }
-
-      const entry = conferences[i];
-      state.currentIndex = i + 1;
-      state.currentConference = entry.name;
       state.results[i] = { ...state.results[i], status: 'running' };
-      await saveBatchState(state);
-
-      console.log(`[BATCH] (${i + 1}/${conferences.length}) Processing: ${entry.name} (${entry.url})`);
-
-      const result = await processSingleConference(entry, async tabId => {
-        state.results[i] = { ...state.results[i], tabId };
-        await saveBatchState(state);
-      });
-
-      state.results[i] = result;
-      await saveBatchState(state);
-      console.log(`[BATCH] (${i + 1}/${conferences.length}) Result: ${result.status}${result.reason ? ` — ${result.reason}` : ''}`);
     }
+    await persist();
 
-    const finalCheck = await getBatchState();
-    state.status = isStopRequested(finalCheck) ? 'stopped' : 'completed';
+    console.log(`[BATCH] Opening and processing ${conferences.length} conference(s) in parallel...`);
+
+    await Promise.allSettled(
+      conferences.map(async (entry, i) => {
+        const result = await processSingleConference(entry, shouldStop, async tabId => {
+          state.results[i] = { ...state.results[i], tabId };
+          await persist();
+        });
+
+        state.results[i] = result;
+        const doneCount = state.results.filter(
+          r => r.status === 'filled' || r.status === 'skipped' || r.status === 'error'
+        ).length;
+        const activeCount = state.results.length - doneCount;
+        state.currentIndex = doneCount;
+        state.currentConference =
+          activeCount > 0 ? `Running ${activeCount} tab(s) in parallel...` : '';
+        await persist();
+        console.log(
+          `[BATCH] (${i + 1}/${conferences.length}) Result: ${result.status}${
+            result.reason ? ` — ${result.reason}` : ''
+          }`
+        );
+      })
+    );
+
+    const stopped = await shouldStop();
+    state.status = stopped ? 'stopped' : 'completed';
+    state.stopRequested = stopped;
     state.currentConference = '';
     state.finishedAt = Date.now();
-    await saveBatchState(state);
+    await persist();
   } catch (err: any) {
     console.error('[BATCH] Automation failed:', err);
     state.status = 'error';
     state.currentConference = '';
     state.error = err?.message || String(err);
     state.finishedAt = Date.now();
-    await saveBatchState(state);
+    await persist();
   } finally {
     inMemoryRunning = false;
     inMemoryStopRequested = false;
