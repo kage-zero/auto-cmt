@@ -17,8 +17,37 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 });
 
+function waitForFormReady(timeoutMs = 8000): Promise<void> {
+  return new Promise(resolve => {
+    if (document.getElementById('titleTextbox')) {
+      resolve();
+      return;
+    }
+
+    const observer = new MutationObserver(() => {
+      if (document.getElementById('titleTextbox')) {
+        clearTimeout(timer);
+        observer.disconnect();
+        resolve();
+      }
+    });
+
+    observer.observe(document.body || document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+
+    const timer = setTimeout(() => {
+      observer.disconnect();
+      resolve();
+    }, timeoutMs);
+  });
+}
+
 async function runFillPipeline(sendResponse: (r: any) => void) {
   try {
+    await waitForFormReady();
+
     // ── Load stored data ──────────────────────────────────────────────────
     const [paper, authors, settings] = await Promise.all([
       getSelectedPaper(),
