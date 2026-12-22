@@ -21,7 +21,6 @@ function statusColor(status: ConferenceRunResult['status']): string {
     case 'running':
       return '#4f46e5';
     case 'skipped':
-      return '#b45309';
     case 'error':
       return '#dc2626';
     default:
@@ -32,13 +31,12 @@ function statusColor(status: ConferenceRunResult['status']): string {
 function statusBadge(status: ConferenceRunResult['status']): string {
   switch (status) {
     case 'filled':
-      return 'Filled';
+      return 'PASS';
     case 'running':
       return 'Running';
     case 'skipped':
-      return 'Skipped';
     case 'error':
-      return 'Error';
+      return 'FAIL';
     default:
       return 'Pending';
   }
@@ -135,6 +133,16 @@ const Popup = () => {
 
   const handleOpenRecent = () => {
     chrome.tabs.create({ url: CMT_RECENT_URL });
+  };
+
+  const handleClear = () => {
+    chrome.runtime.sendMessage({ type: 'CLEAR_BATCH_STATUS' }, (res) => {
+      if (chrome.runtime.lastError) return;
+      if (res?.status === 'success' && res.data) {
+        setBatch(res.data as BatchAutomationState);
+        setStatus('');
+      }
+    });
   };
 
   const onSupportedPage =
@@ -258,15 +266,32 @@ const Popup = () => {
             style={{
               display: 'flex',
               justifyContent: 'space-between',
+              alignItems: 'center',
               fontSize: '0.75rem',
               fontWeight: 700,
               marginBottom: '0.35rem',
             }}
           >
-            <span style={{ textTransform: 'capitalize' }}>{batch.status}</span>
-            <span>
-              {batch.currentIndex}/{batch.total || batch.maxRows}
+            <span style={{ textTransform: 'capitalize' }}>
+              {batch.status} · {batch.currentIndex}/{batch.total || batch.maxRows}
             </span>
+            {!isRunning && (
+              <button
+                onClick={handleClear}
+                style={{
+                  padding: '0.15rem 0.5rem',
+                  fontSize: '0.68rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  backgroundColor: '#f1f5f9',
+                  color: '#475569',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '6px',
+                }}
+              >
+                Clear
+              </button>
+            )}
           </div>
 
           {batch.currentConference && (
@@ -285,12 +310,6 @@ const Popup = () => {
             </div>
           )}
 
-          {batch.error && (
-            <div style={{ fontSize: '0.72rem', color: '#dc2626', marginBottom: '0.35rem' }}>
-              {batch.error}
-            </div>
-          )}
-
           {batch.results.length > 0 && (
             <div
               style={{
@@ -306,31 +325,30 @@ const Popup = () => {
                   key={`${r.url}-${i}`}
                   style={{
                     fontSize: '0.7rem',
-                    padding: '0.3rem 0.4rem',
+                    padding: '0.3rem 0.45rem',
                     borderRadius: '6px',
                     backgroundColor: '#f8fafc',
                     border: '1px solid #e2e8f0',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '0.4rem',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.4rem' }}>
-                    <span
-                      style={{
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        fontWeight: 600,
-                      }}
-                      title={r.name}
-                    >
-                      {i + 1}. {r.name}
-                    </span>
-                    <span style={{ color: statusColor(r.status), fontWeight: 700, flexShrink: 0 }}>
-                      {statusBadge(r.status)}
-                    </span>
-                  </div>
-                  {r.reason && (
-                    <div style={{ color: '#64748b', marginTop: '0.15rem' }}>{r.reason}</div>
-                  )}
+                  <span
+                    style={{
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      fontWeight: 600,
+                    }}
+                    title={r.name}
+                  >
+                    {i + 1}. {r.name}
+                  </span>
+                  <span style={{ color: statusColor(r.status), fontWeight: 700, flexShrink: 0 }}>
+                    {statusBadge(r.status)}
+                  </span>
                 </div>
               ))}
             </div>

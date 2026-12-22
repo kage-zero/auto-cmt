@@ -18,6 +18,7 @@
 import { DecideRequestSchema } from '@cmt-autofill/contracts';
 import { DEFAULT_NVIDIA_MODEL, nvidiaProvider } from './ai-provider';
 import {
+  clearBatchState,
   getBatchState,
   requestStopBatch,
   startBatchAutomation,
@@ -87,6 +88,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'GET_BATCH_STATUS') {
     getBatchState()
+      .then(data => sendResponse({ status: 'success', data }))
+      .catch(err => sendResponse({ status: 'error', error: err.message }));
+    return true;
+  }
+
+  if (message.type === 'CLEAR_BATCH_STATUS') {
+    clearBatchState()
       .then(data => sendResponse({ status: 'success', data }))
       .catch(err => sendResponse({ status: 'error', error: err.message }));
     return true;

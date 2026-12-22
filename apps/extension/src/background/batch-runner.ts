@@ -66,6 +66,12 @@ async function saveBatchState(state: BatchAutomationState): Promise<void> {
   await chrome.storage.local.set({ [BATCH_STATE_KEY]: state });
 }
 
+export async function clearBatchState(): Promise<BatchAutomationState> {
+  const idle = createIdleBatchState();
+  await saveBatchState(idle);
+  return idle;
+}
+
 export async function requestStopBatch(): Promise<BatchAutomationState> {
   inMemoryStopRequested = true;
   const state = await getBatchState();

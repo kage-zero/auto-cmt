@@ -91,9 +91,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
           return;
         }
 
-        console.log(`[CONFERENCE PAGE] Clicking "Create new submission": ${createUrl}`);
-        link.click();
+        console.log(`[CONFERENCE PAGE] Found "Create new submission": ${createUrl}`);
+        // Respond before clicking so page navigation cannot close the message channel early.
         sendResponse({ status: 'success', data: { createUrl } });
+        setTimeout(() => link.click(), 50);
       })
       .catch(err => sendResponse({ status: 'error', error: err.message }));
 
