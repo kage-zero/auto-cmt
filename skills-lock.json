@@ -1,47 +1,54 @@
 {
-  "version": 1,
   "skills": {
+    "beautify-github-readme": {
+      "commit": "dbd18b6070ccbed50cd4d9d31fc051f6b4641a65",
+      "computedHash": "b663059f6782df14a5d5fb98f23af7a35ec44e831205456121c935de95009267",
+      "skillPath": "skills/beautify-github-readme/SKILL.md",
+      "source": "oil-oil/beautify-github-readme",
+      "sourceType": "github"
+    },
     "mongodb-atlas-stream-processing": {
-      "source": "mongodb/agent-skills",
-      "sourceType": "github",
+      "computedHash": "9049f7732980f69ea74323ad3b206ceb4182ad74225f073c7c24fb2fab07d5a6",
       "skillPath": "skills/mongodb-atlas-stream-processing/SKILL.md",
-      "computedHash": "3ca2d7b369e785b1510fa8e4d0b35d736525f50413576b2530bc1041d08e862c"
+      "source": "mongodb/agent-skills",
+      "sourceType": "github"
     },
     "mongodb-connection": {
-      "source": "mongodb/agent-skills",
-      "sourceType": "github",
+      "computedHash": "8b4db1c223dc712aedb54e6e44bd037f67a65374b60de3bad4abc1efa95bd608",
       "skillPath": "skills/mongodb-connection/SKILL.md",
-      "computedHash": "28953d0cee9671c78ae0c41e6e48c9f2e5aee3ca2652fd44c337c691a22ab7a1"
+      "source": "mongodb/agent-skills",
+      "sourceType": "github"
     },
     "mongodb-mcp-setup": {
-      "source": "mongodb/agent-skills",
-      "sourceType": "github",
+      "computedHash": "6f5f2c6b83fd6d25113c2e506ab63a27748e0d1fb45a0949363bebfa0a88a6da",
       "skillPath": "skills/mongodb-mcp-setup/SKILL.md",
-      "computedHash": "6b4af68989769d6f002f66e8c7e2dfbc149eccba7c06d4547592cfcfb8cf48d3"
+      "source": "mongodb/agent-skills",
+      "sourceType": "github"
     },
     "mongodb-natural-language-querying": {
-      "source": "mongodb/agent-skills",
-      "sourceType": "github",
+      "computedHash": "0277f585f206d5cd6dcd30bdeaf1a3f2edbb673454f71061ef2e58cc1fb86607",
       "skillPath": "skills/mongodb-natural-language-querying/SKILL.md",
-      "computedHash": "0f2bb5c5fc7b18898160bd348372587adaa37ec58e950c62310b6064cda3fbc8"
+      "source": "mongodb/agent-skills",
+      "sourceType": "github"
     },
     "mongodb-query-optimizer": {
-      "source": "mongodb/agent-skills",
-      "sourceType": "github",
+      "computedHash": "5fd3371f2fa6804afcee935e227536bd06a649d2c7b339c711e4799ebd16dcd9",
       "skillPath": "skills/mongodb-query-optimizer/SKILL.md",
-      "computedHash": "dad6bb8b3b21d75b59b18e326d780b55ad849a9c3110ad44ee23d1856130a79a"
+      "source": "mongodb/agent-skills",
+      "sourceType": "github"
     },
     "mongodb-schema-design": {
-      "source": "mongodb/agent-skills",
-      "sourceType": "github",
+      "computedHash": "e300418119e4a16c967b40dfe10eb3f59e3f7a023070efd3997f8eb802ddb976",
       "skillPath": "skills/mongodb-schema-design/SKILL.md",
-      "computedHash": "932249833753aab8cc9f4a5016f406eb82631be57d795fad4611b75a8de34d03"
+      "source": "mongodb/agent-skills",
+      "sourceType": "github"
     },
     "mongodb-search-and-ai": {
-      "source": "mongodb/agent-skills",
-      "sourceType": "github",
+      "computedHash": "500e8f3ed2c73fa3059aa77c3dc57b007cfcf0271c0f355c700990751f0f3cca",
       "skillPath": "skills/mongodb-search-and-ai/SKILL.md",
-      "computedHash": "c819a205a2c87f40abdbd2023de416e2c677188524239daed19f6d3dc2e93955"
+      "source": "mongodb/agent-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

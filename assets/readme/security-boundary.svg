@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="360" viewBox="0 0 1200 360"
+     role="img" aria-labelledby="sec-title sec-desc">
+  <title id="sec-title">auto-cmt client-side security and host permission boundary</title>
+  <desc id="sec-desc">All API keys stay encrypted inside Chrome storage and are accessed only by the MV3 service worker. Requests go directly from the browser to three allowlisted hosts: cmt3.research.microsoft.com, integrate.api.nvidia.com, and optional api.tavily.com, with no backend server.</desc>
+
+  <!-- Canvas -->
+  <rect width="1200" height="360" rx="22" fill="#0f172a"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="358.5" rx="21.25" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <g transform="translate(52 44)">
+    <text x="0" y="0"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="16" font-weight="700" letter-spacing="1.2" fill="#34d399">PRIVACY &amp; PERMISSIONS</text>
+    <text x="0" y="40"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+          font-size="36" font-weight="800" letter-spacing="-0.8" fill="#f8fafc">No backend server. Three allowlisted hosts.</text>
+  </g>
+
+  <!-- Left zone: Chrome extension boundary -->
+  <g transform="translate(52 108)">
+    <rect width="632" height="196" rx="16" fill="#1e293b" fill-opacity="0.65" stroke="#10b981" stroke-width="1.5" stroke-dasharray="7 5"/>
+    <text x="22" y="30"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="15" font-weight="700" letter-spacing="0.8" fill="#6ee7b7">INSIDE YOUR CHROME BROWSER</text>
+
+    <!-- Options & Storage -->
+    <g transform="translate(22 48)">
+      <rect width="184" height="126" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+      <text x="16" y="32" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="20" font-weight="700" fill="#f8fafc">Key Vault</text>
+      <text x="16" y="64" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" fill="#a5b4fc">AES-GCM-256</text>
+      <text x="16" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#94a3b8">Local or</text>
+      <text x="16" y="113" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#94a3b8">session-only</text>
+    </g>
+
+    <!-- Arrow vault -> SW -->
+    <path d="M210 111 H226 M220 105 L226 111 L220 117" fill="none" stroke="#6ee7b7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Service Worker -->
+    <g transform="translate(230 48)">
+      <rect width="184" height="126" rx="12" fill="#312e81" stroke="#6366f1" stroke-width="1.5"/>
+      <text x="16" y="32" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="20" font-weight="700" fill="#f8fafc">Service Worker</text>
+      <text x="16" y="62" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#c7d2fe">Parses PDF p.1</text>
+      <text x="16" y="86" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#c7d2fe">Holds keys</text>
+      <text x="16" y="110" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#c7d2fe">Sends API calls</text>
+    </g>
+
+    <!-- Line SW <-> Content Script (no key) -->
+    <path d="M418 111 H434" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 3"/>
+
+    <!-- Content Script -->
+    <g transform="translate(438 48)">
+      <rect width="172" height="126" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+      <text x="16" y="32" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="20" font-weight="700" fill="#f8fafc">CMT Script</text>
+      <text x="16" y="64" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#94a3b8">Fills form DOM</text>
+      <text x="16" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#fca5a5">No API keys</text>
+      <text x="16" y="113" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" fill="#fca5a5">ever exposed</text>
+    </g>
+  </g>
+
+  <!-- Direct HTTPS arrows across boundary -->
+  <g stroke="#818cf8" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M684 162 H740 M732 155 L740 162 L732 169"/>
+    <path d="M684 222 H740 M732 215 L740 222 L732 229"/>
+    <path d="M684 280 H740 M732 273 L740 280 L732 287" stroke-dasharray="5 4"/>
+  </g>
+
+  <!-- Right zone: Explicit host permissions -->
+  <g transform="translate(748 108)">
+    <text x="0" y="18"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="15" font-weight="700" letter-spacing="0.8" fill="#94a3b8">ALLOWLISTED HOSTS</text>
+
+    <!-- Host 1 -->
+    <g transform="translate(0 30)">
+      <rect width="400" height="50" rx="11" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+      <circle cx="22" cy="25" r="5" fill="#10b981"/>
+      <text x="38" y="31" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="600" fill="#f8fafc">cmt3.research.microsoft.com</text>
+    </g>
+
+    <!-- Host 2 -->
+    <g transform="translate(0 90)">
+      <rect width="400" height="50" rx="11" fill="#1e293b" stroke="#6366f1" stroke-width="1.5"/>
+      <circle cx="22" cy="25" r="5" fill="#818cf8"/>
+      <text x="38" y="31" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="600" fill="#f8fafc">integrate.api.nvidia.com</text>
+    </g>
+
+    <!-- Host 3 -->
+    <g transform="translate(0 150)">
+      <rect width="400" height="46" rx="11" fill="#1e293b" stroke="#334155" stroke-width="1.2" stroke-dasharray="5 4"/>
+      <circle cx="22" cy="23" r="5" fill="#94a3b8"/>
+      <text x="38" y="29" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="600" fill="#cbd5e1">api.tavily.com</text>
+      <text x="380" y="29" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" fill="#94a3b8">optional</text>
+    </g>
+  </g>
+
+  <!-- Footer -->
+  <text x="52" y="334"
+        font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+        font-size="18" fill="#94a3b8">Sender identity is verified on every extension message. No third-party proxy, analytics, or remote storage is used.</text>
+</svg>

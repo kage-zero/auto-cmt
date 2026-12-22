@@ -1,0 +1,179 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="440" viewBox="0 0 1200 440"
+     role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">auto-cmt — Chrome extension that fills Microsoft CMT submissions from a paper PDF</title>
+  <desc id="hero-desc">auto-cmt parses your research paper PDF inside Chrome, fills title, abstract, co-authors, and PDF attachment on Microsoft CMT, and drafts additional submission questions with NVIDIA NIM while keeping final submission manual.</desc>
+
+  <defs>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#172036"/>
+    </linearGradient>
+    <linearGradient id="accent-bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="440" rx="24" fill="url(#bg-grad)"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="438.5" rx="23.25" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+
+  <!-- Subtle top accent hairline (project motif) -->
+  <rect x="56" y="42" width="52" height="4" rx="2" fill="url(#accent-bar)"/>
+
+  <!-- ── LEFT COLUMN: Identity & Value ── -->
+  <g id="hero-copy" transform="translate(56 0)">
+    <!-- Context eyebrow -->
+    <g transform="translate(0 64)">
+      <rect width="286" height="34" rx="17" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+      <circle cx="19" cy="17" r="4.5" fill="#10b981"/>
+      <text x="34" y="22.5"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="15" font-weight="600" letter-spacing="0.8" fill="#cbd5e1">CHROME EXTENSION · MV3</text>
+    </g>
+
+    <!-- Project mark + Display title -->
+    <g transform="translate(0 128)">
+      <!-- Compact emblem: folded paper with checked field mark -->
+      <rect x="0" y="6" width="58" height="58" rx="14" fill="#6366f1"/>
+      <path d="M18 18 H34 L42 26 V52 H18 Z" fill="#f8fafc"/>
+      <path d="M34 18 V26 H42" fill="#c7d2fe"/>
+      <rect x="23" y="32" width="14" height="3" rx="1.5" fill="#94a3b8"/>
+      <path d="M23 43 L27.5 47.5 L36.5 38.5" fill="none" stroke="#10b981" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <text x="76" y="56"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+            font-size="68" font-weight="800" letter-spacing="-2.2" fill="#f8fafc">auto-cmt</text>
+    </g>
+
+    <!-- Plain-language value -->
+    <text x="0" y="242"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+          font-size="28" font-weight="600" fill="#e2e8f0">Turn a paper PDF into a filled</text>
+    <text x="0" y="278"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+          font-size="28" font-weight="600" fill="#a5b4fc">Microsoft CMT submission — in Chrome.</text>
+
+    <!-- Supporting honest note -->
+    <text x="0" y="320"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+          font-size="19" fill="#94a3b8">Fills metadata, co-authors, PDF attachment, and form questions.</text>
+
+    <!-- Metadata pills -->
+    <g transform="translate(0 352)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="600">
+      <rect x="0" y="0" width="136" height="34" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+      <text x="68" y="22.5" text-anchor="middle" fill="#e2e8f0">No backend</text>
+
+      <rect x="148" y="0" width="138" height="34" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+      <text x="217" y="22.5" text-anchor="middle" fill="#e2e8f0">NVIDIA NIM</text>
+
+      <rect x="298" y="0" width="146" height="34" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+      <text x="371" y="22.5" text-anchor="middle" fill="#e2e8f0">AES-GCM-256</text>
+
+      <rect x="456" y="0" width="148" height="34" rx="8" fill="#064e3b" fill-opacity="0.55" stroke="#10b981" stroke-width="1"/>
+      <text x="530" y="22.5" text-anchor="middle" fill="#6ee7b7">Manual submit</text>
+    </g>
+  </g>
+
+  <!-- ── RIGHT COLUMN: Real Transformation Proof (PDF → CMT Form) ── -->
+  <g id="hero-proof" transform="translate(690 46)">
+
+    <!-- Back layer: Source PDF sheet -->
+    <g transform="translate(0 18) rotate(-4 75 95)">
+      <rect x="4" y="6" width="150" height="196" rx="12" fill="#020617" fill-opacity="0.35"/>
+      <path d="M0 12 Q0 0 12 0 H116 L150 34 V184 Q150 196 138 196 H12 Q0 196 0 184 Z"
+            fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      <path d="M116 0 V24 Q116 34 126 34 H150 Z" fill="#e0e7ff"/>
+      <!-- PDF badge -->
+      <rect x="16" y="18" width="48" height="22" rx="5" fill="#6366f1"/>
+      <text x="40" y="34" text-anchor="middle"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="13" font-weight="700" fill="#ffffff">PDF</text>
+      <text x="16" y="64"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+            font-size="16" font-weight="700" fill="#0f172a">paper.pdf</text>
+      <text x="16" y="84"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="13" fill="#64748b">Page 1 text</text>
+      <!-- Abstracted paper lines -->
+      <rect x="16" y="102" width="118" height="8" rx="4" fill="#cbd5e1"/>
+      <rect x="16" y="118" width="96" height="8" rx="4" fill="#cbd5e1"/>
+      <rect x="16" y="138" width="118" height="6" rx="3" fill="#e2e8f0"/>
+      <rect x="16" y="150" width="108" height="6" rx="3" fill="#e2e8f0"/>
+      <rect x="16" y="162" width="114" height="6" rx="3" fill="#e2e8f0"/>
+      <rect x="16" y="174" width="76" height="6" rx="3" fill="#e0e7ff"/>
+    </g>
+
+    <!-- Connector arrow -->
+    <g transform="translate(86 244)">
+      <path d="M0 -8 V38 Q0 52 14 52 H48" fill="none" stroke="#818cf8" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M40 45 L49 52 L40 59" fill="none" stroke="#818cf8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="-32" y="10" width="64" height="26" rx="13" fill="#312e81" stroke="#6366f1" stroke-width="1"/>
+      <text x="0" y="28" text-anchor="middle"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="14" font-weight="700" fill="#e0e7ff">Fill</text>
+    </g>
+
+    <!-- Front layer: CMT Create Submission Form -->
+    <g transform="translate(148 0)">
+      <rect x="6" y="8" width="306" height="346" rx="16" fill="#020617" fill-opacity="0.38"/>
+      <rect x="0" y="0" width="306" height="346" rx="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+
+      <!-- Form header bar -->
+      <path d="M0 16 Q0 0 16 0 H290 Q306 0 306 16 V50 H0 Z" fill="#f1f5f9"/>
+      <line x1="0" y1="50" x2="306" y2="50" stroke="#e2e8f0" stroke-width="1"/>
+      <text x="20" y="31"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+            font-size="18" font-weight="700" fill="#0f172a">CMT Submission</text>
+      <rect x="206" y="14" width="84" height="24" rx="12" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1"/>
+      <text x="248" y="30.5" text-anchor="middle"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="13" font-weight="700" fill="#047857">READY</text>
+
+      <!-- Row 1: Title -->
+      <g transform="translate(20 66)">
+        <text x="0" y="15" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#475569">Title</text>
+        <rect x="0" y="22" width="266" height="30" rx="6" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.2"/>
+        <rect x="10" y="33" width="178" height="8" rx="4" fill="#34d399"/>
+        <path d="M242 36 L247 41 L256 31" fill="none" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+
+      <!-- Row 2: Abstract -->
+      <g transform="translate(20 128)">
+        <text x="0" y="15" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#475569">Abstract</text>
+        <rect x="0" y="22" width="266" height="38" rx="6" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.2"/>
+        <rect x="10" y="32" width="212" height="6" rx="3" fill="#6ee7b7"/>
+        <rect x="10" y="44" width="166" height="6" rx="3" fill="#6ee7b7"/>
+        <path d="M242 41 L247 46 L256 36" fill="none" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+
+      <!-- Row 3: Co-authors + PDF chips -->
+      <g transform="translate(20 198)">
+        <rect x="0" y="0" width="128" height="32" rx="7" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+        <circle cx="16" cy="16" r="5" fill="#10b981"/>
+        <text x="28" y="21" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#0f172a">Co-authors</text>
+
+        <rect x="138" y="0" width="128" height="32" rx="7" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+        <circle cx="154" cy="16" r="5" fill="#10b981"/>
+        <text x="166" y="21" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#0f172a">PDF file</text>
+      </g>
+
+      <!-- Row 4: AI-drafted question -->
+      <g transform="translate(20 244)">
+        <rect x="0" y="0" width="266" height="38" rx="7" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.2"/>
+        <text x="12" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#3730a3">sq_topic</text>
+        <rect x="172" y="8" width="84" height="22" rx="11" fill="#6366f1"/>
+        <text x="214" y="23.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#ffffff">AI draft</text>
+      </g>
+
+      <!-- Footer: Submit intentionally untouched -->
+      <line x1="20" y1="296" x2="286" y2="296" stroke="#e2e8f0" stroke-width="1"/>
+      <g transform="translate(20 306)">
+        <text x="0" y="20" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#64748b">You review &amp; click</text>
+        <rect x="178" y="0" width="88" height="28" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="4 3"/>
+        <text x="222" y="19" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#475569">Submit</text>
+      </g>
+    </g>
+  </g>
+</svg>
